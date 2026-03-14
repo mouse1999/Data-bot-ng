@@ -1,0 +1,73 @@
+# =============================================================
+# DataBot NG — OpenTelemetry Collector configuration
+# observability/otel-collector-config.yml
+#
+# Flow:
+#   Spring Boot app
+#     → OTLP/HTTP :4318 (this collector)
+#       → traces  → Tempo  (gRPC :4317)
+#       → metrics → Prometheus (remote-write :9090)
+# =============================================================
+
+receivers:
+  otlp:
+    protocols:
+      # Spring Boot sends OTLP over HTTP (configured in application.yml)
+      http:
+        endpoint: "0.0.0.0:4318"
+      # Also accept gRPC if needed
+      grpc:
+        endpoint: "0.0.0.0:4317"
+
+processors:
+  # Batch traces before forwarding — improves throughput
+  batch:
+    timeout: 1s
+    send_batch_size: 1024
+
+  # Add resource attributes to every span
+  resource:
+    attributes:
+      - key: service.name
+        value: "databot-ng"
+        action: upsert
+      - key: deployment.environment
+        value: "local"
+        action: upsert
+
+  # Memory limiter — prevents OOM in dev
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+
+exporters:
+  # Forward traces to Grafana Tempo
+  otlp/tempo:
+    endpoint: "tempo:4317"
+    tls:
+      insecure: true          # no TLS in dev
+
+  # Forward metrics to Prometheus via remote-write
+  prometheusremotewrite:
+    endpoint: "http://prometheus:9090/api/v1/write"
+    tls:
+      insecure: true
+
+  # Log all telemetry to collector stdout (useful for debugging)
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+
+    traces:
+      receivers: [ otlp ]
+      processors: [ memory_limiter, resource, batch ]
+      exporters: [ otlp/tempo, debug ]
+
+    metrics:
+      receivers: [ otlp ]
+      processors: [ memory_limiter, resource, batch ]
+      exporters: [ prometheusremotewrite ]
+
+file_format:

@@ -1,0 +1,53 @@
+# =============================================================
+# DataBot NG — Grafana Tempo configuration
+# observability/tempo.yml
+# =============================================================
+
+server:
+  http_listen_port: 3200
+
+# Distributor receives traces via OTLP gRPC from OTel Collector
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+
+# Ingester — in-memory trace accumulation before flushing
+ingester:
+  max_block_duration: 5m
+
+# Compactor — merges small blocks for efficient storage
+compactor:
+  compaction:
+    block_retention: 48h    # keep traces for 48h in dev
+
+# Storage — local filesystem (fine for dev; use object storage in prod)
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /tmp/tempo/wal
+    local:
+      path: /tmp/tempo/blocks
+
+# Query frontend
+query_frontend:
+  search:
+    max_duration: 0         # no limit on search window in dev
+
+# Metrics generator — enables TraceQL metrics queries in Grafana
+metrics_generator:
+  registry:
+    external_labels:
+      source: tempo
+  storage:
+    path: /tmp/tempo/generator/wal
+  processors:
+    - local-blocks
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [ local-blocks ]

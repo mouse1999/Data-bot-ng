@@ -1,0 +1,39 @@
+# =============================================================
+# DataBot NG — Prometheus configuration
+# observability/prometheus.yml
+# =============================================================
+
+global:
+  scrape_interval: 15s       # how often to scrape targets
+  evaluation_interval: 15s   # how often to evaluate rules
+  scrape_timeout: 10s
+
+# Alertmanager not configured for dev — add in production
+alerting:
+  alertmanagers: []
+
+rule_files: []
+
+scrape_configs:
+
+  # Spring Boot app — /actuator/prometheus
+  # NOTE: host.docker.internal resolves to your host machine from inside Docker.
+  # On Linux you may need to use your host IP instead if this doesn't resolve.
+  - job_name: "databot-app"
+    metrics_path: "/actuator/prometheus"
+    scrape_interval: 10s
+    static_configs:
+      - targets: [ "host.docker.internal:8080" ]
+        labels:
+          application: "databot-ng"
+          environment: "local"
+
+  # Prometheus self-monitoring
+  - job_name: "prometheus"
+    static_configs:
+      - targets: [ "localhost:9090" ]
+
+  # OTel Collector self-monitoring metrics
+  - job_name: "otel-collector"
+    static_configs:
+      - targets: [ "otel-collector:8888" ]
